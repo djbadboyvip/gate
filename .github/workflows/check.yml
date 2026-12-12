@@ -2,10 +2,10 @@ name: VPN Gate Node Check
 
 on:
   schedule:
-    - cron: '0 */10 * * *'    # 每 10 小时整点运行一次（UTC 时间）
+    - cron: '0 */2 * * *'    # 每 2 小时整点运行一次（UTC 时间）
   workflow_dispatch:           # 保持支持手动触发
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -37,6 +37,30 @@ jobs:
           CHECK_WORKER: "https://${{ secrets.DOMAIN }}/check?sstp=vpn:vpn@"
           CHECK_CONCURRENCY: "32"
           CHECK_TIMEOUT: "90"
+          # 与组织 gate 同一套脚本: 这个仓库保留日韩 + 稀有国家,
+          # 每国候选上限 50 护住检测量 (池子里 JP/KR 有几千个)
+          VPNGATE_COUNTRIES: "JP,KR,US,RU,TH,VN,ES,GB,FR,NL,DE,IT,PL,HK,SG,GD,HR,RO"
+          MAX_CANDIDATES_PER_COUNTRY: "50"
+          TRANSIT_COUNTRIES: "US,PL,DE,FR,GB,NL,ES,IT,HK,SG"
+
+      # 自有累积池提交回仓库 (pool_history.json, 保留 3 天验活节点)
+      # 提交失败不挡部署: continue-on-error, 下一轮重新生成
+      - name: Commit pool history
+        continue-on-error: true
+        run: |
+          if [ ! -f pool_history.json ]; then
+            echo "pool_history.json 不存在, 跳过"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pool_history.json
+          if git diff --cached --quiet; then
+            echo "pool_history.json 无变化, 跳过提交"
+            exit 0
+          fi
+          git commit -m "Update pool history $(date -u '+%Y-%m-%d %H:%M UTC')"
+          git push origin HEAD:main
 
       - name: Ensure GitHub Pages is enabled (one-time auto setup)
         run: |
